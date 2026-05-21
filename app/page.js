@@ -13,26 +13,71 @@ import { toast } from 'sonner'
 import {
   Flame, MapPin, Star, Heart, X as XIcon, MessageCircle, Send, Home, Users,
   Sparkles, Trophy, Dumbbell, ChevronRight, ArrowLeft, Award, Clock, Zap,
-  Check, Crown, Search, Building2,
+  Check, Search, Building2, Mic, MicOff, Volume2, VolumeX,
 } from 'lucide-react'
 
 const FOX = process.env.NEXT_PUBLIC_FOX_MASCOT_URL || 'https://customer-assets.emergentagent.com/job_3e93a676-67cb-4f9e-969b-05c447190437/artifacts/hbg0enu4_image.png'
 
+// Esports olímpics Paris 2024 (32 esports + disciplines) + fitness modernes
 const SPORTS = [
-  { id: 'halterofilia', name: 'Halterofília', emoji: '🏋️' },
+  // Atletisme i aquàtics
   { id: 'atletisme', name: 'Atletisme', emoji: '🏃' },
+  { id: 'natacio', name: 'Natació', emoji: '🏊' },
+  { id: 'salts', name: 'Salts', emoji: '🤿' },
+  { id: 'waterpolo', name: 'Waterpolo', emoji: '🤽' },
+  { id: 'sincronitzada', name: 'Nat. Artística', emoji: '🩰' },
+  { id: 'maratonatic', name: 'Aigües obertes', emoji: '🌊' },
+  // Combat
   { id: 'boxa', name: 'Boxa', emoji: '🥊' },
   { id: 'judo', name: 'Judo', emoji: '🥋' },
-  { id: 'karate', name: 'Karate', emoji: '🥋' },
   { id: 'taekwondo', name: 'Taekwondo', emoji: '🦵' },
-  { id: 'natacio', name: 'Natació', emoji: '🏊' },
-  { id: 'triatlo', name: 'Triatló', emoji: '🚴' },
-  { id: 'ciclisme', name: 'Ciclisme', emoji: '🚲' },
-  { id: 'gimnastica', name: 'Gimnàstica', emoji: '🤸' },
+  { id: 'lluita', name: 'Lluita', emoji: '🤼' },
+  { id: 'esgrima', name: 'Esgrima', emoji: '🤺' },
+  { id: 'karate', name: 'Karate', emoji: '🥋' },
+  // Força
+  { id: 'halterofilia', name: 'Halterofília', emoji: '🏋️' },
+  // Gimnàstica
+  { id: 'gimnastica', name: 'Gim. artística', emoji: '🤸' },
+  { id: 'gimnasticaritmica', name: 'Gim. rítmica', emoji: '🎀' },
+  { id: 'trampoli', name: 'Trampolí', emoji: '🤾' },
+  // Pilota
+  { id: 'futbol', name: 'Futbol', emoji: '⚽' },
+  { id: 'basquet', name: 'Bàsquet', emoji: '🏀' },
+  { id: 'basquet3x3', name: 'Bàsquet 3x3', emoji: '🏀' },
+  { id: 'handbol', name: 'Handbol', emoji: '🤾' },
+  { id: 'voleibol', name: 'Voleibol', emoji: '🏐' },
+  { id: 'voleiplatja', name: 'Voley platja', emoji: '🏖️' },
+  { id: 'hoquei', name: 'Hoquei herba', emoji: '🏑' },
+  { id: 'rugbi7', name: 'Rugbi 7', emoji: '🏉' },
+  { id: 'tennis', name: 'Tennis', emoji: '🎾' },
+  { id: 'tennistaula', name: 'Tennis taula', emoji: '🏓' },
+  { id: 'badminton', name: 'Bàdminton', emoji: '🏸' },
+  { id: 'golf', name: 'Golf', emoji: '⛳' },
+  // Ciclisme i triatló
+  { id: 'ciclisme', name: 'Ciclisme', emoji: '🚴' },
+  { id: 'bmx', name: 'BMX', emoji: '🚵' },
+  { id: 'mountainbike', name: 'Mountain Bike', emoji: '🚵‍♂️' },
+  { id: 'triatlo', name: 'Triatló', emoji: '🏊‍♂️' },
+  { id: 'pentatlomodern', name: 'Pentatló modern', emoji: '🎯' },
+  // Tir i precisió
+  { id: 'tirambarc', name: 'Tir amb arc', emoji: '🏹' },
+  { id: 'tir', name: 'Tir esportiu', emoji: '🎯' },
+  // Aire lliure i nous
+  { id: 'escalada', name: 'Escalada', emoji: '🧗' },
+  { id: 'skateboard', name: 'Skateboard', emoji: '🛹' },
+  { id: 'surf', name: 'Surf', emoji: '🏄' },
+  { id: 'breaking', name: 'Breaking', emoji: '🕺' },
+  // Aigua i vent
+  { id: 'rem', name: 'Rem', emoji: '🚣' },
+  { id: 'canoa', name: 'Canoa', emoji: '🛶' },
+  { id: 'vela', name: 'Vela', emoji: '⛵' },
+  // Eqüestre
+  { id: 'hipica', name: 'Hípica', emoji: '🐎' },
+  // Fitness modern (no olímpics)
   { id: 'crosstraining', name: 'Cross Training', emoji: '🔥' },
-  { id: 'callistenia', name: 'Cal·listènia', emoji: '🤾' },
-  { id: 'powerlifting', name: 'Powerlifting', emoji: '💪' },
-  { id: 'functional', name: 'Functional Training', emoji: '⚡' },
+  { id: 'callistenia', name: 'Cal·listènia', emoji: '💪' },
+  { id: 'powerlifting', name: 'Powerlifting', emoji: '🏋️‍♂️' },
+  { id: 'functional', name: 'Functional', emoji: '⚡' },
 ]
 
 // ================== UI HELPERS ==================
@@ -137,7 +182,7 @@ const Landing = ({ onStart }) => (
 
       <div className="grid grid-cols-3 gap-2 mb-10">
         {[
-          { n: '14', l: 'Esports olímpics' },
+          { n: '40+', l: 'Esports olímpics' },
           { n: '500+', l: 'Coaches' },
           { n: 'AI', l: 'Coach Flam' },
         ].map((s, i) => (
@@ -152,7 +197,7 @@ const Landing = ({ onStart }) => (
         {[
           { icon: Heart, t: 'Swipe & Match', d: 'Sistema de matching estil Tinder. Troba el coach o gimnàs perfecte amb un gest.' },
           { icon: Sparkles, t: 'Flam · IA Coach', d: 'La nostra guineu atlètica et guia 24/7 amb plans, motivació i consells.' },
-          { icon: Trophy, t: 'Esports olímpics', d: 'Halterofília, boxa, atletisme, natació... 14 disciplines reconegudes.' },
+          { icon: Trophy, t: 'Esports olímpics', d: 'Atletisme, natació, boxa, gimnàstica, escalada, breaking... 40+ disciplines de Paris 2024.' },
           { icon: Zap, t: 'Geolocalització', d: 'Descobreix talent al teu barri. Filtra per ciutat i especialitat.' },
         ].map((f, i) => {
           const Icon = f.icon
@@ -571,17 +616,83 @@ const MatchChat = ({ user, matchId, onBack }) => {
 // ================== FOX AI CHAT ==================
 const FoxChat = ({ user }) => {
   const [messages, setMessages] = useState([
-    { role: 'assistant', content: `Ei ${user?.name?.split(' ')[0] || 'campió'}! 🦊 Sóc en Flam, el teu coach IA. Demana'm rutines, consells de nutrició, o què entrenar avui. Què vols petar?` }
+    { role: 'assistant', content: `Ei ${user?.name?.split(' ')[0] || 'campió'}! 🦊 Sóc en Flam, el teu coach IA. Demana'm rutines, consells de nutrició, o què entrenar avui. Pots escriure'm o parlar-me prement el micròfon 🎤. Què vols petar?` }
   ])
   const [text, setText] = useState('')
   const [loading, setLoading] = useState(false)
   const [sid, setSid] = useState(() => (typeof window !== 'undefined' ? localStorage.getItem('foxSid') : null))
+  const [isListening, setIsListening] = useState(false)
+  const [voiceEnabled, setVoiceEnabled] = useState(false)
+  const [voiceSupported, setVoiceSupported] = useState(false)
   const scrollRef = useRef()
+  const recognitionRef = useRef(null)
+  const sendRef = useRef(null)
+
+  // Setup Web Speech Recognition (Catalan) once
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition
+    if (!SR) {
+      setVoiceSupported(false)
+      return
+    }
+    setVoiceSupported(true)
+    const rec = new SR()
+    rec.lang = 'ca-ES'
+    rec.continuous = false
+    rec.interimResults = true
+    rec.maxAlternatives = 1
+    let finalTranscript = ''
+    rec.onresult = (e) => {
+      let interim = ''
+      finalTranscript = ''
+      for (let i = e.resultIndex; i < e.results.length; i++) {
+        const t = e.results[i][0].transcript
+        if (e.results[i].isFinal) finalTranscript += t
+        else interim += t
+      }
+      setText(finalTranscript || interim)
+    }
+    rec.onend = () => {
+      setIsListening(false)
+      const t = (finalTranscript || '').trim()
+      if (t && sendRef.current) {
+        setTimeout(() => sendRef.current(t), 50)
+      }
+    }
+    rec.onerror = (e) => {
+      console.warn('Speech recognition error:', e.error)
+      setIsListening(false)
+      if (e.error === 'not-allowed') toast.error('Permís de micròfon denegat')
+      else if (e.error === 'no-speech') toast.info('No t\'he sentit, torna a provar')
+    }
+    recognitionRef.current = rec
+    return () => { try { rec.abort() } catch {} }
+  }, [])
 
   useEffect(() => { scrollRef.current?.scrollTo({ top: 9e9, behavior: 'smooth' }) }, [messages, loading])
 
-  const send = async (override) => {
-    const msg = (override ?? text).trim()
+  const speak = useCallback((textToSpeak) => {
+    if (!voiceEnabled || typeof window === 'undefined' || !window.speechSynthesis) return
+    try {
+      window.speechSynthesis.cancel()
+      const clean = textToSpeak.replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, '').replace(/—/g, '').trim()
+      if (!clean) return
+      const utter = new SpeechSynthesisUtterance(clean)
+      utter.lang = 'ca-ES'
+      utter.rate = 1.05
+      utter.pitch = 1.05
+      utter.volume = 1
+      // Prefer a Catalan voice if available
+      const voices = window.speechSynthesis.getVoices()
+      const cat = voices.find(v => v.lang?.startsWith('ca')) || voices.find(v => v.lang?.startsWith('es'))
+      if (cat) utter.voice = cat
+      window.speechSynthesis.speak(utter)
+    } catch (e) { console.warn('TTS error', e) }
+  }, [voiceEnabled])
+
+  const send = useCallback(async (override) => {
+    const msg = (typeof override === 'string' ? override : text).trim()
     if (!msg || loading) return
     setText('')
     setMessages(prev => [...prev, { role: 'user', content: msg }])
@@ -595,10 +706,35 @@ const FoxChat = ({ user }) => {
       const data = await res.json()
       if (data.sessionId) { setSid(data.sessionId); localStorage.setItem('foxSid', data.sessionId) }
       setMessages(prev => [...prev, { role: 'assistant', content: data.reply }])
+      speak(data.reply)
     } catch (e) {
       setMessages(prev => [...prev, { role: 'assistant', content: 'Ups! Error de connexió 🦊' }])
     }
     setLoading(false)
+  }, [text, loading, sid, user, speak])
+
+  sendRef.current = send
+
+  const toggleVoice = () => {
+    if (!voiceSupported) {
+      toast.error('El teu navegador no suporta reconeixement de veu. Prova Chrome o Safari.')
+      return
+    }
+    const rec = recognitionRef.current
+    if (!rec) return
+    if (isListening) {
+      try { rec.stop() } catch {}
+      setIsListening(false)
+    } else {
+      setText('')
+      try {
+        rec.start()
+        setIsListening(true)
+      } catch (e) {
+        console.warn('start error', e)
+        setIsListening(false)
+      }
+    }
   }
 
   const suggestions = [
@@ -613,10 +749,20 @@ const FoxChat = ({ user }) => {
       <div className="sticky top-0 z-20 glass border-b border-white/5 px-4 py-3">
         <div className="flex items-center gap-3">
           <FoxMascot size={42} animate={false} />
-          <div>
+          <div className="flex-1">
             <h1 className="font-bold text-base flex items-center gap-2">Flam <Badge className="bg-orange-500/15 text-orange-400 border border-orange-500/30 text-[10px]">AI COACH</Badge></h1>
             <p className="text-xs text-white/50">El teu mentor esportiu 24/7</p>
           </div>
+          <button
+            onClick={() => {
+              setVoiceEnabled(v => !v)
+              if (typeof window !== 'undefined') window.speechSynthesis?.cancel()
+            }}
+            title={voiceEnabled ? 'Veu de Flam activada' : 'Activar veu de Flam'}
+            className={`w-9 h-9 rounded-full flex items-center justify-center transition no-tap-highlight ${voiceEnabled ? 'bg-orange-500 text-black glow-orange' : 'glass text-white/60'}`}
+          >
+            {voiceEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
+          </button>
         </div>
       </div>
 
@@ -653,9 +799,26 @@ const FoxChat = ({ user }) => {
       </div>
 
       <div className="sticky bottom-0 glass border-t border-white/5 p-3 max-w-md mx-auto w-full">
+        {isListening && (
+          <div className="flex items-center justify-center gap-2 mb-2 text-orange-400 text-xs font-bold">
+            <span className="relative flex h-2 w-2">
+              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-orange-500 opacity-75"></span>
+              <span className="relative inline-flex rounded-full h-2 w-2 bg-orange-500"></span>
+            </span>
+            ESCOLTANT... parla en català
+          </div>
+        )}
         <div className="flex gap-2">
-          <Input value={text} onChange={e => setText(e.target.value)} onKeyDown={e => e.key === 'Enter' && send()} placeholder="Pregunta al Flam..." className="h-12 bg-white/[0.04] border-white/10 rounded-2xl" disabled={loading} />
-          <Button onClick={() => send()} disabled={loading} className="h-12 w-12 rounded-2xl bg-orange-500 hover:bg-orange-600 text-black p-0"><Send className="w-5 h-5" /></Button>
+          <button
+            onClick={toggleVoice}
+            disabled={loading}
+            className={`h-12 w-12 rounded-2xl flex items-center justify-center transition shrink-0 no-tap-highlight ${isListening ? 'bg-red-500 text-white animate-pulse-orange' : 'glass border border-orange-500/30 text-orange-400 hover:bg-orange-500/10'}`}
+            title="Parla amb en Flam"
+          >
+            {isListening ? <MicOff className="w-5 h-5" /> : <Mic className="w-5 h-5" />}
+          </button>
+          <Input value={text} onChange={e => setText(e.target.value)} onKeyDown={e => e.key === 'Enter' && send()} placeholder={isListening ? 'Escoltant...' : 'Pregunta al Flam...'} className="h-12 bg-white/[0.04] border-white/10 rounded-2xl" disabled={loading} />
+          <Button onClick={() => send()} disabled={loading} className="h-12 w-12 rounded-2xl bg-orange-500 hover:bg-orange-600 text-black p-0 shrink-0"><Send className="w-5 h-5" /></Button>
         </div>
       </div>
     </div>
@@ -669,7 +832,7 @@ const SportsExplorer = ({ onPickSport }) => (
     <div className="max-w-md mx-auto px-4 py-6">
       <div className="text-center mb-6">
         <FoxMascot size={70} />
-        <p className="text-white/60 text-sm mt-3 max-w-xs mx-auto">Explora les 14 disciplines i descobreix entrenadors i gimnasos especialitzats.</p>
+        <p className="text-white/60 text-sm mt-3 max-w-xs mx-auto">Explora les 40+ disciplines de Paris 2024 i descobreix entrenadors i gimnasos especialitzats.</p>
       </div>
       <div className="grid grid-cols-2 gap-3">
         {SPORTS.map((s, i) => (
@@ -685,10 +848,77 @@ const SportsExplorer = ({ onPickSport }) => (
   </div>
 )
 
+// ================== MY PROFILE ==================
+const MyProfile = ({ user, onLogout }) => (
+  <div className="min-h-screen bg-black">
+    <TopBar title="El meu perfil" />
+    <div className="max-w-md mx-auto px-5 py-6">
+      <div className="text-center">
+        <div className="relative inline-block">
+          <Avatar className="w-32 h-32 ring-4 ring-orange-500/50">
+            <AvatarImage src={user.photo} />
+            <AvatarFallback className="text-3xl">{user.name?.[0]}</AvatarFallback>
+          </Avatar>
+          <div className="absolute -bottom-1 -right-1 bg-orange-500 rounded-full px-2 py-0.5 text-[10px] font-black text-black">{user.role === 'trainer' ? 'COACH' : 'GYM'}</div>
+        </div>
+        <h2 className="text-2xl font-black mt-4">{user.name}</h2>
+        <div className="flex items-center justify-center gap-3 mt-2 text-sm text-white/70">
+          <span className="flex items-center gap-1"><MapPin className="w-3.5 h-3.5" /> {user.city}</span>
+          <span className="flex items-center gap-1"><Star className="w-3.5 h-3.5 fill-orange-400 text-orange-400" /> {user.rating}</span>
+        </div>
+        <Badge className="mt-3 bg-orange-500/15 text-orange-400 border border-orange-500/30">
+          {user.sportEmoji} {user.sportName}
+        </Badge>
+      </div>
+
+      <div className="mt-8 space-y-3">
+        <div className="glass rounded-2xl p-4">
+          <div className="text-xs font-bold text-white/50 uppercase tracking-wider mb-1">Bio</div>
+          <p className="text-sm text-white/90">{user.bio}</p>
+        </div>
+        {user.role === 'trainer' && (
+          <>
+            {user.experience && (
+              <div className="glass rounded-2xl p-4 flex items-center justify-between">
+                <div className="flex items-center gap-3"><Award className="w-5 h-5 text-orange-400" /><span className="text-sm">Experiència</span></div>
+                <span className="font-bold">{user.experience} anys</span>
+              </div>
+            )}
+            {user.certifications && (
+              <div className="glass rounded-2xl p-4 flex items-center justify-between">
+                <div className="flex items-center gap-3"><Trophy className="w-5 h-5 text-orange-400" /><span className="text-sm">Certificacions</span></div>
+                <span className="font-bold text-xs">{user.certifications}</span>
+              </div>
+            )}
+          </>
+        )}
+        {user.role === 'gym' && user.equipment && (
+          <div className="glass rounded-2xl p-4 flex items-center justify-between">
+            <div className="flex items-center gap-3"><Dumbbell className="w-5 h-5 text-orange-400" /><span className="text-sm">Equipament</span></div>
+            <span className="font-bold text-xs">{user.equipment}</span>
+          </div>
+        )}
+      </div>
+
+      <div className="mt-8 glass-orange rounded-2xl p-4 flex items-center gap-3">
+        <FoxMascot size={50} animate={false} />
+        <div className="text-sm">
+          <div className="font-bold">100% gratuït · sense pagaments</div>
+          <div className="text-white/60 text-xs">entrenadorpersonal.cat és lliure i obert per a tota la comunitat catalana 🔥</div>
+        </div>
+      </div>
+
+      <Button onClick={onLogout} variant="outline" className="w-full mt-6 h-12 rounded-2xl border-white/15 hover:bg-red-500/10 hover:text-red-400 hover:border-red-500/30">
+        Tancar sessió
+      </Button>
+    </div>
+  </div>
+)
+
 // ================== ROOT APP ==================
 const App = () => {
   const [user, setUser] = useState(null)
-  const [screen, setScreen] = useState('landing') // landing | choose | onboard | home | matches | chat | fox | sports | premium
+  const [screen, setScreen] = useState('landing') // landing | choose | onboard | home | matches | chat | fox | sports | profile-me
   const [pendingRole, setPendingRole] = useState(null)
   const [activeMatchId, setActiveMatchId] = useState(null)
   const [sportFilter, setSportFilter] = useState('all')

@@ -101,3 +101,205 @@
 #====================================================================================================
 # Testing Data - Main Agent and testing sub agent both should log testing data below this section
 #====================================================================================================
+
+user_problem_statement: |
+  entrenadorpersonal.cat — Plataforma de matchmaking esportiu (tipus Tinder) entre gimnasos i entrenadors personals,
+  100% en català, amb mascota IA "Flam" (guineu atlètica). MVP totalment gratuït, sense pagaments.
+  Inclou: registre dual (trainer/gym), 47 esports olímpics Paris 2024 + fitness, swipe deck, matches,
+  chat entre matches, xat AI amb GPT-5 via Emergent Universal LLM, suport de veu (Web Speech API).
+
+backend:
+  - task: "GET /api/sports — Llistat de 47 esports olímpics Paris 2024 + fitness"
+    implemented: true
+    working: true
+    file: "/app/app/api/[[...path]]/route.js"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: "NA"
+        agent: "main"
+        comment: "Expandit de 14 a 47 esports incloent Paris 2024 (Atletisme, Natació, Salts, Waterpolo, Nat. Artística, Aigües obertes, Boxa, Judo, Taekwondo, Lluita, Esgrima, Karate, Halterofília, Gim. artística/rítmica/Trampolí, Futbol, Bàsquet, Bàsquet 3x3, Handbol, Voleibol, Voley platja, Hoquei herba, Rugbi 7, Tennis, Tennis taula, Bàdminton, Golf, Ciclisme, BMX, Mountain Bike, Triatló, Pentatló modern, Tir amb arc, Tir esportiu, Escalada, Skateboard, Surf, Breaking, Rem, Canoa, Vela, Hípica) + 4 fitness modernes (Cross Training, Cal·listènia, Powerlifting, Functional). Verificat manualment retorna 47 esports."
+      - working: true
+        agent: "testing"
+        comment: "✅ TESTED: Returns exactly 47 sports with correct structure (id, name, emoji). All Paris 2024 sports verified present: breaking, escalada, skateboard, surf, voleiplatja. 3/3 tests passed."
+
+  - task: "POST /api/auth/register — Registre simplificat de Trainer o Gym"
+    implemented: true
+    working: true
+    file: "/app/app/api/[[...path]]/route.js"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: "NA"
+        agent: "main"
+        comment: "Accepta {name, role: 'trainer'|'gym', sport, city, bio}, retorna user amb id (UUID), foto random sample, rating, sportEmoji/Name."
+      - working: true
+        agent: "testing"
+        comment: "✅ TESTED: Both trainer and gym registration working correctly. Returns valid UUID, sport enrichment (sportName='Boxa', sportEmoji='🥊'), photo URL, and rating. Tested with real Catalan data. 5/5 tests passed."
+
+  - task: "GET /api/deck — Swipe deck amb filtre per esport, exclou ja swiped"
+    implemented: true
+    working: true
+    file: "/app/app/api/[[...path]]/route.js"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: "NA"
+        agent: "main"
+        comment: "GET /api/deck?userId&role&sport — Retorna fins a 20 perfils del rol oposat. Filtra per sport (o 'all'). Exclou IDs ja swiped per l'usuari. Sample seed de 12 trainers + 8 gimnasos."
+      - working: true
+        agent: "testing"
+        comment: "✅ TESTED: Deck returns opposite role users correctly (trainer gets gyms). Sport filter working (sport=boxa returns only boxa users). Swiped users correctly excluded from subsequent deck calls. 4/4 tests passed."
+
+  - task: "POST /api/swipe — Crea swipe i detecta match mutu"
+    implemented: true
+    working: true
+    file: "/app/app/api/[[...path]]/route.js"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: "NA"
+        agent: "main"
+        comment: "POST {fromId, toId, action: 'like'|'pass'}. Si action=='like' i existeix swipe recíproc, crea match a collection 'matches' amb userIds[]. Retorna {ok, match} amb other user enriched. Verificat manualment crea match correctament."
+      - working: true
+        agent: "testing"
+        comment: "✅ TESTED: First like returns {ok:true, match:null} correctly. Reciprocal like creates match with valid UUID, userIds array with both users, and enriched 'other' user details. Pass action works. 4/4 tests passed."
+
+  - task: "GET /api/matches — Llista matches enriquida amb other user + last message"
+    implemented: true
+    working: true
+    file: "/app/app/api/[[...path]]/route.js"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: "NA"
+        agent: "main"
+        comment: "GET /api/matches?userId — Retorna matches amb other (altre usuari) i lastMessage (últim missatge). Ordenat per createdAt desc."
+      - working: true
+        agent: "testing"
+        comment: "✅ TESTED: Returns matches with correct structure (id, userIds[2], other user profile, lastMessage). Ordering verified (newest first by createdAt). 2/2 tests passed."
+
+  - task: "GET/POST /api/messages — Xat entre match"
+    implemented: true
+    working: true
+    file: "/app/app/api/[[...path]]/route.js"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: "NA"
+        agent: "main"
+        comment: "GET ?matchId retorna missatges ordenats. POST {matchId, fromId, text} crea missatge."
+      - working: true
+        agent: "testing"
+        comment: "✅ TESTED: POST creates message with valid UUID and correct fields (matchId, fromId, text, createdAt). GET retrieves messages ordered by createdAt ascending. 4/4 tests passed."
+
+  - task: "POST /api/ai-chat — Flam AI Coach amb GPT-5 via Emergent"
+    implemented: true
+    working: true
+    file: "/app/app/api/[[...path]]/route.js"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: "NA"
+        agent: "main"
+        comment: "POST {sessionId?, message, userContext?} → Crida GPT-5 via OpenAI SDK amb baseURL=https://integrations.emergentagent.com/llm/v1 i apiKey=EMERGENT_LLM_KEY. System prompt en català com a mascota Flam. Manté històric de fins a 16 missatges per sessionId a collection 'ai_sessions'. Retorna {sessionId, reply, messages}. Verificat: respon en català perfecte amb consells tècnics (rutina HIIT, escalfament boxa etc)."
+      - working: true
+        agent: "testing"
+        comment: "✅ TESTED: GPT-5 integration working perfectly. First call returns valid sessionId (UUID), non-empty Catalan reply (445 chars), and messages array. Follow-up call with sessionId preserves context (4 messages in history). Response times: 19.6s and 11.0s (within expected range). 6/6 tests passed."
+
+  - task: "POST /api/reseed — Re-seed dels usuaris demo"
+    implemented: true
+    working: true
+    file: "/app/app/api/[[...path]]/route.js"
+    stuck_count: 0
+    priority: "low"
+    needs_retesting: false
+    status_history:
+      - working: "NA"
+        agent: "main"
+        comment: "Esborra users seeded=true i torna a crear-los. Útil per testar amb dades fresques."
+      - working: true
+        agent: "testing"
+        comment: "✅ TESTED: Reseed returns {ok:true}. Sports data preserved after reseed (47 sports still available). 2/2 tests passed."
+
+frontend:
+  - task: "Frontend SPA (no testar ara)"
+    implemented: true
+    working: "NA"
+    file: "/app/app/page.js"
+    stuck_count: 0
+    priority: "low"
+    needs_retesting: false
+    status_history:
+      - working: "NA"
+        agent: "main"
+        comment: "Landing + onboarding + swipe + matches + chat + Flam AI amb veu (Web Speech API). Cap test de UI ara, només backend."
+
+metadata:
+  created_by: "main_agent"
+  version: "1.0"
+  test_sequence: 2
+  run_ui: false
+
+test_plan:
+  current_focus: []
+  stuck_tasks: []
+  test_all: false
+  test_priority: "high_first"
+
+agent_communication:
+  - agent: "main"
+    message: |
+      MVP de entrenadorpersonal.cat enllestit per a test de backend.
+      Tots els endpoints estan al catch-all /app/app/api/[[...path]]/route.js.
+      Base URL del backend: NEXT_PUBLIC_BASE_URL del .env (https://entrenador-swipe.preview.emergentagent.com).
+      Endpoints a testar (tots amb prefix /api):
+        - GET /api/sports → ha de retornar 47 esports amb id/name/emoji
+        - POST /api/auth/register {name, role, sport, city, bio} → user amb UUID
+        - GET /api/deck?userId&role&sport → array deck (perfils rol oposat)
+        - POST /api/swipe {fromId, toId, action} → si like recíproc, crea match
+        - GET /api/matches?userId → array de matches amb other i lastMessage
+        - GET /api/messages?matchId → array messages
+        - POST /api/messages {matchId, fromId, text} → crea missatge
+        - POST /api/ai-chat {sessionId?, message, userContext?} → reply de Flam en català
+        - POST /api/reseed → re-fa seed (NO és destructiu pels usuaris reals)
+      Important:
+        - L'AI chat triga 5-30s per resposta (GPT-5 reasoning). No marcar com a error si triga.
+        - Tots els IDs són UUID (no ObjectId Mongo).
+        - Verificar que match es crea quan U1 li dóna like a U2 I U2 li dóna like a U1.
+        - Verificar que el deck NO mostra usuaris ja swiped per l'usuari actual.
+        - Verificar que /api/ai-chat manté històric per sessionId entre crides successives.
+  
+  - agent: "testing"
+    message: |
+      🎉 BACKEND TESTING COMPLETE - ALL TESTS PASSED (29/29)
+      
+      Comprehensive backend test suite executed successfully at https://entrenador-swipe.preview.emergentagent.com/api
+      
+      Test Results Summary:
+      ✅ GET /api/sports: 47 sports with Paris 2024 (breaking, escalada, skateboard, surf, voleiplatja) - 3/3 passed
+      ✅ POST /api/auth/register: Both trainer & gym registration with UUID, sport enrichment, photos - 5/5 passed
+      ✅ GET /api/deck: Opposite role filtering, sport filtering, swiped exclusion - 4/4 passed
+      ✅ POST /api/swipe: First like (no match), reciprocal like (match creation), pass action - 4/4 passed
+      ✅ GET /api/matches: Match listing with enriched other user and lastMessage - 2/2 passed
+      ✅ POST /api/messages: Message creation with UUID and correct fields - 2/2 passed
+      ✅ GET /api/messages: Message retrieval ordered by createdAt asc - 2/2 passed
+      ✅ POST /api/ai-chat: GPT-5 integration with context preservation (19.6s, 11.0s response times) - 6/6 passed
+      ✅ POST /api/reseed: Reseed working, sports preserved - 2/2 passed
+      
+      Key Validations:
+      - All IDs are valid UUIDs (36 chars, 4 hyphens)
+      - Match logic correct: first like returns null, reciprocal creates match
+      - Swiped users correctly excluded from deck
+      - AI chat maintains conversation history across sessions
+      - Sport enrichment working (sportName, sportEmoji)
+      - All responses have correct structure and data types
+      
+      NO CRITICAL ISSUES FOUND. Backend is production-ready.
