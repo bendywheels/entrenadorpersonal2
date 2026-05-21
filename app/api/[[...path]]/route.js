@@ -83,6 +83,32 @@ const SPORTS = [
 
 const CITIES = ['Barcelona', 'Girona', 'Tarragona', 'Lleida', 'Sabadell', 'Terrassa', 'Badalona', 'Reus', 'Mataró', 'Manresa']
 
+// Coordenades aproximades de ciutats catalanes [lat, lng]
+const CITY_COORDS = {
+  'Barcelona': [41.3851, 2.1734],
+  'Girona': [41.9794, 2.8214],
+  'Tarragona': [41.1189, 1.2445],
+  'Lleida': [41.6177, 0.6200],
+  'Sabadell': [41.5483, 2.1075],
+  'Terrassa': [41.5635, 2.0089],
+  'Badalona': [41.4500, 2.2474],
+  'Reus': [41.1561, 1.1086],
+  'Mataró': [41.5403, 2.4445],
+  'Manresa': [41.7286, 1.8290],
+}
+
+function coordsForCity(city, jitter = 0.04) {
+  const base = CITY_COORDS[city] || CITY_COORDS['Barcelona']
+  return [
+    +(base[0] + (Math.random() - 0.5) * jitter).toFixed(5),
+    +(base[1] + (Math.random() - 0.5) * jitter).toFixed(5),
+  ]
+}
+
+function sportInfoFromIds(ids) {
+  return (ids || []).map(id => SPORTS.find(s => s.id === id)).filter(Boolean)
+}
+
 const SAMPLE_TRAINER_PHOTOS = [
   'https://images.unsplash.com/photo-1626082787732-5f608cf4b91f?crop=entropy&cs=srgb&fm=jpg&w=900&q=85',
   'https://images.pexels.com/photos/24244667/pexels-photo-24244667.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=900&w=900',
@@ -117,20 +143,26 @@ async function seedIfEmpty(db) {
   const gymNames = ['CrossFit Eixample', 'Olympus Sports Center', 'Iron House Sabadell', 'Atlètic Club Girona', 'Forge Powerhouse', 'Aqua & Run Tarragona', 'Combat Academy BCN', 'Vital Strength Lleida']
 
   const trainers = trainerNames.map((name, i) => {
-    const sport = SPORTS[i % SPORTS.length]
+    const primary = SPORTS[i % SPORTS.length]
+    const secondary = SPORTS[(i + 5) % SPORTS.length]
+    const sports = i % 2 === 0 ? [primary, secondary] : [primary]
+    const city = CITIES[i % CITIES.length]
+    const [lat, lng] = coordsForCity(city)
     return {
       id: uuidv4(),
       seeded: true,
       role: 'trainer',
       name,
-      sport: sport.id,
-      sportName: sport.name,
-      sportEmoji: sport.emoji,
-      city: CITIES[i % CITIES.length],
+      sports: sports.map(s => ({ id: s.id, name: s.name, emoji: s.emoji })),
+      sport: primary.id, // back-compat primary
+      sportName: primary.name,
+      sportEmoji: primary.emoji,
+      city,
+      lat, lng,
       bio: [
-        `Especialista en ${sport.name.toLowerCase()} amb passió per portar els atletes al límit.`,
+        `Especialista en ${primary.name.toLowerCase()} amb passió per portar els atletes al límit.`,
         `Plans personalitzats. Entrenaments d'alta intensitat. Resultats reals.`,
-        `Coach certificat ${sport.name}. Acompanyo des de principiants fins a competidors d'elit.`,
+        `Coach certificat ${primary.name}. Acompanyo des de principiants fins a competidors d'elit.`,
       ][i % 3],
       experience: 3 + (i % 12),
       certifications: ['NSCA-CPT', 'CrossFit L2', 'Tècnic Esportiu Federació Catalana'][i % 3],
@@ -144,17 +176,22 @@ async function seedIfEmpty(db) {
   })
 
   const gyms = gymNames.map((name, i) => {
-    const disciplines = [SPORTS[i % SPORTS.length], SPORTS[(i + 3) % SPORTS.length], SPORTS[(i + 7) % SPORTS.length]]
+    const disciplines = [SPORTS[i % SPORTS.length], SPORTS[(i + 3) % SPORTS.length], SPORTS[(i + 7) % SPORTS.length], SPORTS[(i + 11) % SPORTS.length]]
+    const sports = disciplines.slice(0, 3 + (i % 2)) // 3 o 4 esports
+    const city = CITIES[i % CITIES.length]
+    const [lat, lng] = coordsForCity(city)
     return {
       id: uuidv4(),
       seeded: true,
       role: 'gym',
       name,
-      sport: disciplines[0].id,
-      sportName: disciplines[0].name,
-      sportEmoji: disciplines[0].emoji,
-      disciplines: disciplines.map(d => ({ id: d.id, name: d.name, emoji: d.emoji })),
-      city: CITIES[i % CITIES.length],
+      sports: sports.map(s => ({ id: s.id, name: s.name, emoji: s.emoji })),
+      sport: sports[0].id,
+      sportName: sports[0].name,
+      sportEmoji: sports[0].emoji,
+      disciplines: sports.map(s => ({ id: s.id, name: s.name, emoji: s.emoji })),
+      city,
+      lat, lng,
       bio: [
         'Centre esportiu d\'alt rendiment amb equipament d\'última generació.',
         'Box CrossFit certificat amb coaches d\'elit i comunitat brutal.',
@@ -201,10 +238,46 @@ export async function GET(req, ctx) {
       const swipedIds = swipes.map(s => s.toId)
 
       const query = { role: oppositeRole, id: { $nin: swipedIds } }
-      if (sport && sport !== 'all') query.sport = sport
+      if (sport && sport !== 'all') {
+        // Match if the profile has this sport in its sports[] array OR primary sport
+        query.$or = [
+          { 'sports.id': sport },
+          { sport: sport },
+        ]
+      }
 
-      const deck = await db.collection('users').find(query).limit(20).toArray()
+      const deck = await db.collection('users').find(query).limit(40).toArray()
       return NextResponse.json({ deck: deck.map(cleanDoc) })
+    }
+
+    if (path === 'nearby') {
+      const userId = url.searchParams.get('userId')
+      const role = url.searchParams.get('role')
+      const oppositeRole = role === 'trainer' ? 'gym' : 'trainer'
+
+      // Get all profiles of the opposite role with coords
+      const profiles = await db.collection('users').find({
+        role: oppositeRole,
+        lat: { $exists: true },
+        lng: { $exists: true },
+      }).limit(100).toArray()
+
+      // Get current user's coords for distance calculation
+      const me = await db.collection('users').findOne({ id: userId })
+      const enriched = profiles.map(p => {
+        const cp = cleanDoc(p)
+        if (me?.lat && me?.lng && p.lat && p.lng) {
+          // Haversine
+          const R = 6371
+          const dLat = (p.lat - me.lat) * Math.PI / 180
+          const dLng = (p.lng - me.lng) * Math.PI / 180
+          const a = Math.sin(dLat/2)**2 + Math.cos(me.lat * Math.PI/180) * Math.cos(p.lat * Math.PI/180) * Math.sin(dLng/2)**2
+          cp.distanceKm = +(R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a))).toFixed(1)
+        }
+        return cp
+      })
+      enriched.sort((a, b) => (a.distanceKm ?? 9999) - (b.distanceKm ?? 9999))
+      return NextResponse.json({ profiles: enriched, me: me ? { lat: me.lat, lng: me.lng } : null })
     }
 
     if (path === 'profile') {
@@ -259,26 +332,72 @@ export async function POST(req, ctx) {
     const body = await req.json().catch(() => ({}))
 
     if (path === 'auth/register') {
-      const { name, role, sport, city, bio } = body
-      const sportInfo = SPORTS.find(s => s.id === sport) || SPORTS[0]
+      const { name, role, sport, sports, city, bio, photo, lat, lng, experience, certifications, equipment } = body
+      // Accept either sports[] (array of ids) or single sport (back-compat)
+      let sportIds = Array.isArray(sports) && sports.length ? sports : (sport ? [sport] : [])
+      if (sportIds.length === 0) sportIds = [SPORTS[0].id]
+      const sportInfos = sportInfoFromIds(sportIds)
+      const primary = sportInfos[0] || SPORTS[0]
+      const finalCity = city || 'Barcelona'
+      const [finalLat, finalLng] = (lat != null && lng != null) ? [lat, lng] : coordsForCity(finalCity)
+
       const user = {
         id: uuidv4(),
         role,
         name,
-        sport: sportInfo.id,
-        sportName: sportInfo.name,
-        sportEmoji: sportInfo.emoji,
-        city: city || 'Barcelona',
-        bio: bio || (role === 'trainer' ? `Coach apassionat de ${sportInfo.name}` : `Centre esportiu especialitzat en ${sportInfo.name}`),
-        experience: role === 'trainer' ? 5 : undefined,
-        certifications: role === 'trainer' ? 'NSCA-CPT' : undefined,
-        equipment: role === 'gym' ? 'Equipament d\'alt rendiment' : undefined,
-        photo: role === 'trainer' ? SAMPLE_TRAINER_PHOTOS[Math.floor(Math.random() * SAMPLE_TRAINER_PHOTOS.length)] : SAMPLE_GYM_PHOTOS[Math.floor(Math.random() * SAMPLE_GYM_PHOTOS.length)],
+        sports: sportInfos.map(s => ({ id: s.id, name: s.name, emoji: s.emoji })),
+        sport: primary.id,
+        sportName: primary.name,
+        sportEmoji: primary.emoji,
+        city: finalCity,
+        lat: finalLat,
+        lng: finalLng,
+        bio: bio || (role === 'trainer' ? `Coach apassionat de ${sportInfos.map(s => s.name).join(', ')}` : `Centre esportiu especialitzat en ${sportInfos.map(s => s.name).join(', ')}`),
+        experience: experience != null ? experience : (role === 'trainer' ? 5 : undefined),
+        certifications: certifications || (role === 'trainer' ? 'NSCA-CPT' : undefined),
+        equipment: equipment || (role === 'gym' ? 'Equipament d\'alt rendiment' : undefined),
+        photo: photo || (role === 'trainer'
+          ? SAMPLE_TRAINER_PHOTOS[Math.floor(Math.random() * SAMPLE_TRAINER_PHOTOS.length)]
+          : SAMPLE_GYM_PHOTOS[Math.floor(Math.random() * SAMPLE_GYM_PHOTOS.length)]),
         rating: '4.8',
         createdAt: new Date().toISOString(),
       }
+      if (role === 'gym') {
+        user.disciplines = sportInfos.map(s => ({ id: s.id, name: s.name, emoji: s.emoji }))
+        user.hiringOpen = true
+      }
       await db.collection('users').insertOne(user)
       return NextResponse.json({ user: cleanDoc(user) })
+    }
+
+    if (path === 'profile/update') {
+      const { userId, photo, sports, bio, city, lat, lng } = body
+      if (!userId) return NextResponse.json({ error: 'userId required' }, { status: 400 })
+      const patch = {}
+      if (photo) patch.photo = photo
+      if (bio !== undefined) patch.bio = bio
+      if (city) {
+        patch.city = city
+        if (lat == null || lng == null) {
+          const [l1, l2] = coordsForCity(city)
+          patch.lat = l1; patch.lng = l2
+        }
+      }
+      if (lat != null) patch.lat = lat
+      if (lng != null) patch.lng = lng
+      if (Array.isArray(sports) && sports.length) {
+        const infos = sportInfoFromIds(sports)
+        if (infos.length) {
+          patch.sports = infos.map(s => ({ id: s.id, name: s.name, emoji: s.emoji }))
+          patch.sport = infos[0].id
+          patch.sportName = infos[0].name
+          patch.sportEmoji = infos[0].emoji
+          patch.disciplines = patch.sports
+        }
+      }
+      await db.collection('users').updateOne({ id: userId }, { $set: patch })
+      const updated = await db.collection('users').findOne({ id: userId })
+      return NextResponse.json({ user: cleanDoc(updated) })
     }
 
     if (path === 'swipe') {

@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useEffect, useRef, useCallback } from 'react'
+import dynamic from 'next/dynamic'
 import { motion, AnimatePresence, useMotionValue, useTransform } from 'framer-motion'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -13,8 +14,45 @@ import { toast } from 'sonner'
 import {
   Flame, MapPin, Star, Heart, X as XIcon, MessageCircle, Send, Home, Users,
   Sparkles, Trophy, Dumbbell, ChevronRight, ArrowLeft, Award, Clock, Zap,
-  Check, Search, Building2, Mic, MicOff, Volume2, VolumeX,
+  Check, Search, Building2, Mic, MicOff, Volume2, VolumeX, Map, LayoutGrid,
+  Camera, Edit3, Loader2,
 } from 'lucide-react'
+
+const MapView = dynamic(() => import('@/components/MapView'), { ssr: false, loading: () => (
+  <div className="w-full h-full flex items-center justify-center text-white/40">
+    <Loader2 className="w-6 h-6 animate-spin text-orange-500" />
+  </div>
+) })
+
+// Helper: resize + convert file to data URL
+const fileToDataUrl = (file, maxSize = 600, quality = 0.85) => new Promise((resolve, reject) => {
+  const reader = new FileReader()
+  reader.onload = (e) => {
+    const img = new Image()
+    img.onload = () => {
+      const canvas = document.createElement('canvas')
+      let w = img.width, h = img.height
+      if (w > h) { if (w > maxSize) { h = h * maxSize / w; w = maxSize } }
+      else { if (h > maxSize) { w = w * maxSize / h; h = maxSize } }
+      canvas.width = w; canvas.height = h
+      canvas.getContext('2d').drawImage(img, 0, 0, w, h)
+      resolve(canvas.toDataURL('image/jpeg', quality))
+    }
+    img.onerror = reject
+    img.src = e.target.result
+  }
+  reader.onerror = reject
+  reader.readAsDataURL(file)
+})
+
+const requestGeo = () => new Promise((resolve) => {
+  if (typeof navigator === 'undefined' || !navigator.geolocation) return resolve(null)
+  navigator.geolocation.getCurrentPosition(
+    (pos) => resolve({ lat: +pos.coords.latitude.toFixed(5), lng: +pos.coords.longitude.toFixed(5) }),
+    () => resolve(null),
+    { enableHighAccuracy: false, timeout: 6000, maximumAge: 60000 }
+  )
+})
 
 const FOX = process.env.NEXT_PUBLIC_FOX_MASCOT_URL || 'https://customer-assets.emergentagent.com/job_3e93a676-67cb-4f9e-969b-05c447190437/artifacts/hbg0enu4_image.png'
 
@@ -272,19 +310,66 @@ const ChooseRole = ({ onPick, onBack }) => (
 // ================== ONBOARD ==================
 const Onboard = ({ role, onComplete, onBack }) => {
   const [name, setName] = useState('')
-  const [sport, setSport] = useState(SPORTS[0].id)
+  const [selectedSports, setSelectedSports] = useState([])
   const [city, setCity] = useState('Barcelona')
   const [bio, setBio] = useState('')
+  const [photoDataUrl, setPhotoDataUrl] = useState(null)
+  const [photoLoading, setPhotoLoading] = useState(false)
+  const [coords, setCoords] = useState(null)
+  const [geoLoading, setGeoLoading] = useState(false)
   const [loading, setLoading] = useState(false)
+  const fileRef = useRef(null)
+
+  const maxSports = role === 'trainer' ? 3 : 6
+  const minSports = 1
+
+  const toggleSport = (id) => {
+    setSelectedSports(prev => {
+      if (prev.includes(id)) return prev.filter(s => s !== id)
+      if (prev.length >= maxSports) {
+        toast.info(`Màxim ${maxSports} esports`)
+        return prev
+      }
+      return [...prev, id]
+    })
+  }
+
+  const handlePhoto = async (e) => {
+    const file = e.target.files?.[0]
+    if (!file) return
+    if (file.size > 10 * 1024 * 1024) return toast.error('Foto massa gran (>10MB)')
+    setPhotoLoading(true)
+    try {
+      const url = await fileToDataUrl(file, 700, 0.85)
+      setPhotoDataUrl(url)
+    } catch (e) { toast.error('Error processant foto') }
+    setPhotoLoading(false)
+  }
+
+  const detectLocation = async () => {
+    setGeoLoading(true)
+    const c = await requestGeo()
+    if (c) {
+      setCoords(c)
+      toast.success(`Ubicació detectada 📍`)
+    } else {
+      toast.error('No s\'ha pogut detectar la ubicació')
+    }
+    setGeoLoading(false)
+  }
 
   const submit = async () => {
     if (!name.trim()) return toast.error('Necessites un nom')
+    if (selectedSports.length < minSports) return toast.error(`Tria almenys ${minSports} esport`)
     setLoading(true)
     try {
+      const payload = { name, role, sports: selectedSports, city, bio }
+      if (photoDataUrl) payload.photo = photoDataUrl
+      if (coords) { payload.lat = coords.lat; payload.lng = coords.lng }
       const res = await fetch('/api/auth/register', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, role, sport, city, bio })
+        body: JSON.stringify(payload),
       })
       const data = await res.json()
       if (data.user) {
@@ -305,20 +390,54 @@ const Onboard = ({ role, onComplete, onBack }) => {
           <p className="text-white/60 text-sm mt-3">Posa't els colors. Crea el teu perfil en 30 segons.</p>
         </div>
 
+        {/* Photo upload */}
+        <div className="flex flex-col items-center">
+          <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={handlePhoto} />
+          <button onClick={() => fileRef.current?.click()} className="relative w-28 h-28 rounded-full overflow-hidden border-2 border-dashed border-orange-500/50 hover:border-orange-500 transition active:scale-95 group">
+            {photoLoading ? (
+              <div className="w-full h-full flex items-center justify-center bg-white/5">
+                <Loader2 className="w-6 h-6 animate-spin text-orange-500" />
+              </div>
+            ) : photoDataUrl ? (
+              <>
+                <img src={photoDataUrl} alt="" className="w-full h-full object-cover" />
+                <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 flex items-center justify-center transition">
+                  <Camera className="w-6 h-6 text-white" />
+                </div>
+              </>
+            ) : (
+              <div className="w-full h-full flex flex-col items-center justify-center bg-orange-500/5 text-orange-400">
+                <Camera className="w-7 h-7" />
+                <span className="text-[10px] font-bold mt-1">PUJA FOTO</span>
+              </div>
+            )}
+          </button>
+          <p className="text-[11px] text-white/40 mt-2">{role === 'trainer' ? 'La teva foto de coach' : 'Foto principal del centre'}</p>
+        </div>
+
         <div>
           <label className="text-xs font-bold text-white/70 uppercase tracking-wider">{role === 'trainer' ? 'Nom complet' : 'Nom del centre'}</label>
           <Input value={name} onChange={e => setName(e.target.value)} placeholder={role === 'trainer' ? 'Marc Puigdemont' : 'Olympus Sports Center'} className="mt-2 h-12 bg-white/[0.04] border-white/10 rounded-xl" />
         </div>
 
         <div>
-          <label className="text-xs font-bold text-white/70 uppercase tracking-wider mb-2 block">Especialitat olímpica</label>
-          <div className="grid grid-cols-2 gap-2">
-            {SPORTS.map(s => (
-              <button key={s.id} onClick={() => setSport(s.id)} className={`p-3 rounded-xl text-left transition no-tap-highlight ${sport === s.id ? 'bg-orange-500/15 border border-orange-500 text-orange-400' : 'glass border border-transparent'}`}>
-                <div className="text-xl">{s.emoji}</div>
-                <div className="text-xs font-semibold mt-1">{s.name}</div>
-              </button>
-            ))}
+          <div className="flex items-center justify-between mb-2">
+            <label className="text-xs font-bold text-white/70 uppercase tracking-wider">
+              Especialitats {role === 'trainer' ? '(tria fins a 3)' : '(tria fins a 6)'}
+            </label>
+            <span className="text-xs text-orange-400 font-bold">{selectedSports.length}/{maxSports}</span>
+          </div>
+          <div className="grid grid-cols-3 gap-2 max-h-[280px] overflow-y-auto pr-1 scrollbar-hide">
+            {SPORTS.map(s => {
+              const sel = selectedSports.includes(s.id)
+              return (
+                <button key={s.id} onClick={() => toggleSport(s.id)} className={`relative p-2.5 rounded-xl text-left transition no-tap-highlight ${sel ? 'bg-orange-500/15 border border-orange-500 text-orange-400' : 'glass border border-transparent'}`}>
+                  {sel && <Check className="absolute top-1 right-1 w-3 h-3 text-orange-400" />}
+                  <div className="text-lg">{s.emoji}</div>
+                  <div className="text-[11px] font-semibold mt-0.5 leading-tight">{s.name}</div>
+                </button>
+              )
+            })}
           </div>
         </div>
 
@@ -326,6 +445,19 @@ const Onboard = ({ role, onComplete, onBack }) => {
           <label className="text-xs font-bold text-white/70 uppercase tracking-wider">Ciutat</label>
           <Input value={city} onChange={e => setCity(e.target.value)} className="mt-2 h-12 bg-white/[0.04] border-white/10 rounded-xl" />
         </div>
+
+        <button onClick={detectLocation} disabled={geoLoading} className="w-full glass rounded-2xl p-3 flex items-center justify-between active:scale-[0.98] transition">
+          <div className="flex items-center gap-3">
+            <div className="w-9 h-9 rounded-xl glass-orange flex items-center justify-center">
+              {geoLoading ? <Loader2 className="w-4 h-4 animate-spin text-orange-400" /> : <MapPin className="w-4 h-4 text-orange-400" />}
+            </div>
+            <div className="text-left">
+              <div className="text-sm font-bold">{coords ? 'Ubicació detectada' : 'Detectar la meva ubicació'}</div>
+              <div className="text-[11px] text-white/50">{coords ? `${coords.lat.toFixed(3)}, ${coords.lng.toFixed(3)}` : 'Per aparèixer al mapa de proximitat'}</div>
+            </div>
+          </div>
+          {coords && <Check className="w-5 h-5 text-green-400" />}
+        </button>
 
         <div>
           <label className="text-xs font-bold text-white/70 uppercase tracking-wider">Bio breu</label>
@@ -371,13 +503,15 @@ const SwipeCard = ({ profile, onSwipe, isTop }) => {
         </motion.div>
 
         <div className="absolute bottom-0 left-0 right-0 p-5">
-          <div className="flex items-center gap-2 mb-2">
-            <Badge className="bg-orange-500 text-black hover:bg-orange-500 font-bold">{profile.sportEmoji} {profile.sportName}</Badge>
+          <div className="flex items-center gap-1.5 flex-wrap mb-2">
+            {((profile.sports && profile.sports.length) ? profile.sports : [{ id: profile.sport, name: profile.sportName, emoji: profile.sportEmoji }]).slice(0, 4).map((s, i) => (
+              <Badge key={i} className="bg-orange-500 text-black hover:bg-orange-500 font-bold text-[10px]">{s.emoji} {s.name}</Badge>
+            ))}
             {profile.role === 'gym' && profile.hiringOpen && <Badge className="bg-green-500/20 text-green-400 border border-green-500/30">Contractant</Badge>}
           </div>
           <h2 className="text-3xl font-black">{profile.name}</h2>
-          <div className="flex items-center gap-3 mt-1 text-sm text-white/80">
-            <span className="flex items-center gap-1"><MapPin className="w-3.5 h-3.5" /> {profile.city}</span>
+          <div className="flex items-center gap-3 mt-1 text-sm text-white/80 flex-wrap">
+            <span className="flex items-center gap-1"><MapPin className="w-3.5 h-3.5" /> {profile.city}{profile.distanceKm != null ? ` · ${profile.distanceKm}km` : ''}</span>
             <span className="flex items-center gap-1"><Star className="w-3.5 h-3.5 fill-orange-400 text-orange-400" /> {profile.rating}</span>
             {profile.experience && <span className="flex items-center gap-1"><Award className="w-3.5 h-3.5" /> {profile.experience} anys</span>}
           </div>
@@ -389,22 +523,19 @@ const SwipeCard = ({ profile, onSwipe, isTop }) => {
               {profile.pricePerSession && <Badge variant="outline" className="border-orange-500/30 text-orange-400 text-xs">{profile.pricePerSession}€ / sessió</Badge>}
             </div>
           )}
-          {profile.role === 'gym' && profile.disciplines && (
-            <div className="mt-3 flex flex-wrap gap-1.5">
-              {profile.disciplines.slice(0, 3).map(d => <Badge key={d.id} variant="outline" className="border-white/20 text-xs">{d.emoji} {d.name}</Badge>)}
-            </div>
-          )}
         </div>
       </Card>
     </motion.div>
   )
 }
 
-// ================== HOME (SWIPE DECK) ==================
-const HomeScreen = ({ user, onMatch, sportFilter, setSportFilter }) => {
+// ================== HOME (SWIPE DECK + MAP) ==================
+const HomeScreen = ({ user, onMatch, sportFilter, setSportFilter, viewMode, setViewMode }) => {
   const [deck, setDeck] = useState([])
+  const [nearbyData, setNearbyData] = useState({ profiles: [], me: null })
   const [loading, setLoading] = useState(true)
   const [matchedProfile, setMatchedProfile] = useState(null)
+  const [selectedFromMap, setSelectedFromMap] = useState(null)
 
   const loadDeck = useCallback(async () => {
     setLoading(true)
@@ -414,12 +545,20 @@ const HomeScreen = ({ user, onMatch, sportFilter, setSportFilter }) => {
     setLoading(false)
   }, [user.id, user.role, sportFilter])
 
-  useEffect(() => { loadDeck() }, [loadDeck])
+  const loadNearby = useCallback(async () => {
+    const res = await fetch(`/api/nearby?userId=${user.id}&role=${user.role}`)
+    const data = await res.json()
+    setNearbyData({ profiles: data.profiles || [], me: data.me })
+  }, [user.id, user.role])
 
-  const handleSwipe = async (action) => {
-    const top = deck[0]
+  useEffect(() => { loadDeck() }, [loadDeck])
+  useEffect(() => { if (viewMode === 'map') loadNearby() }, [viewMode, loadNearby])
+
+  const handleSwipe = async (action, targetProfile) => {
+    const top = targetProfile || deck[0]
     if (!top) return
-    setDeck(prev => prev.slice(1))
+    if (!targetProfile) setDeck(prev => prev.slice(1))
+    setSelectedFromMap(null)
     try {
       const res = await fetch('/api/swipe', {
         method: 'POST',
@@ -429,6 +568,8 @@ const HomeScreen = ({ user, onMatch, sportFilter, setSportFilter }) => {
       const data = await res.json()
       if (data.match) {
         setMatchedProfile({ ...top, matchId: data.match.id })
+      } else if (targetProfile && action === 'like') {
+        toast.success(`Like enviat a ${top.name} 🔥`)
       }
     } catch (e) { console.error(e) }
   }
@@ -441,18 +582,60 @@ const HomeScreen = ({ user, onMatch, sportFilter, setSportFilter }) => {
             <Flame className="w-5 h-5 text-orange-500" />
             <span className="font-bold">entrenadorpersonal<span className="text-orange-500">.cat</span></span>
           </div>
-          <Avatar className="w-9 h-9 ring-2 ring-orange-500/50"><AvatarImage src={user.photo} /><AvatarFallback>{user.name?.[0]}</AvatarFallback></Avatar>
-        </div>
-        <ScrollArea className="w-full">
-          <div className="flex gap-2 pb-1 scrollbar-hide">
-            <button onClick={() => setSportFilter('all')} className={`px-3 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition ${!sportFilter || sportFilter === 'all' ? 'bg-orange-500 text-black' : 'glass'}`}>Tots</button>
-            {SPORTS.map(s => (
-              <button key={s.id} onClick={() => setSportFilter(s.id)} className={`px-3 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition ${sportFilter === s.id ? 'bg-orange-500 text-black' : 'glass'}`}>{s.emoji} {s.name}</button>
-            ))}
+          <div className="flex items-center gap-2">
+            <div className="glass rounded-full p-1 flex items-center">
+              <button onClick={() => setViewMode('cards')} className={`px-3 py-1 rounded-full text-xs font-bold flex items-center gap-1 transition ${viewMode === 'cards' ? 'bg-orange-500 text-black' : 'text-white/60'}`}>
+                <LayoutGrid className="w-3 h-3" /> Cartes
+              </button>
+              <button onClick={() => setViewMode('map')} className={`px-3 py-1 rounded-full text-xs font-bold flex items-center gap-1 transition ${viewMode === 'map' ? 'bg-orange-500 text-black' : 'text-white/60'}`}>
+                <Map className="w-3 h-3" /> Mapa
+              </button>
+            </div>
+            <Avatar className="w-9 h-9 ring-2 ring-orange-500/50"><AvatarImage src={user.photo} /><AvatarFallback>{user.name?.[0]}</AvatarFallback></Avatar>
           </div>
-        </ScrollArea>
+        </div>
+        {viewMode === 'cards' && (
+          <ScrollArea className="w-full">
+            <div className="flex gap-2 pb-1 scrollbar-hide">
+              <button onClick={() => setSportFilter('all')} className={`px-3 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition ${!sportFilter || sportFilter === 'all' ? 'bg-orange-500 text-black' : 'glass'}`}>Tots</button>
+              {SPORTS.map(s => (
+                <button key={s.id} onClick={() => setSportFilter(s.id)} className={`px-3 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition ${sportFilter === s.id ? 'bg-orange-500 text-black' : 'glass'}`}>{s.emoji} {s.name}</button>
+              ))}
+            </div>
+          </ScrollArea>
+        )}
       </div>
 
+      {viewMode === 'map' ? (
+        <div className="flex-1 relative">
+          <div className="absolute inset-3 rounded-2xl overflow-hidden">
+            <MapView profiles={nearbyData.profiles} me={nearbyData.me} onSelect={setSelectedFromMap} />
+          </div>
+          {nearbyData.me === null && (
+            <div className="absolute bottom-6 left-6 right-6 glass-orange rounded-2xl p-3 text-xs text-center">
+              ⚠️ Activa la geolocalització al teu perfil per veure el mapa centrat en tu
+            </div>
+          )}
+          <AnimatePresence>
+            {selectedFromMap && (
+              <motion.div initial={{ y: 200 }} animate={{ y: 0 }} exit={{ y: 200 }} className="absolute bottom-0 left-0 right-0 glass-orange border-t border-orange-500/30 p-4 z-10">
+                <div className="flex items-center gap-3 max-w-md mx-auto">
+                  <Avatar className="w-14 h-14 ring-2 ring-orange-500"><AvatarImage src={selectedFromMap.photo} /></Avatar>
+                  <div className="flex-1 min-w-0">
+                    <div className="font-bold truncate">{selectedFromMap.name}</div>
+                    <div className="text-xs text-white/70 flex items-center gap-1"><MapPin className="w-3 h-3" /> {selectedFromMap.city} · {selectedFromMap.distanceKm}km</div>
+                    <div className="text-xs mt-0.5 truncate">
+                      {(selectedFromMap.sports || []).slice(0, 3).map(s => `${s.emoji} ${s.name}`).join(' · ')}
+                    </div>
+                  </div>
+                  <button onClick={() => handleSwipe('pass', selectedFromMap)} className="w-10 h-10 rounded-full glass border border-red-500/30 flex items-center justify-center"><XIcon className="w-4 h-4 text-red-500" /></button>
+                  <button onClick={() => handleSwipe('like', selectedFromMap)} className="w-12 h-12 rounded-full bg-orange-500 flex items-center justify-center"><Heart className="w-5 h-5 text-black fill-black" /></button>
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </div>
+      ) : (
       <div className="flex-1 flex flex-col items-center justify-center px-5 py-4">
         <div className="relative w-full max-w-sm aspect-[3/4.5]">
           {loading && (
@@ -486,6 +669,7 @@ const HomeScreen = ({ user, onMatch, sportFilter, setSportFilter }) => {
           </div>
         )}
       </div>
+      )}
 
       <AnimatePresence>
         {matchedProfile && (
@@ -849,71 +1033,161 @@ const SportsExplorer = ({ onPickSport }) => (
 )
 
 // ================== MY PROFILE ==================
-const MyProfile = ({ user, onLogout }) => (
-  <div className="min-h-screen bg-black">
-    <TopBar title="El meu perfil" />
-    <div className="max-w-md mx-auto px-5 py-6">
-      <div className="text-center">
-        <div className="relative inline-block">
-          <Avatar className="w-32 h-32 ring-4 ring-orange-500/50">
-            <AvatarImage src={user.photo} />
-            <AvatarFallback className="text-3xl">{user.name?.[0]}</AvatarFallback>
-          </Avatar>
-          <div className="absolute -bottom-1 -right-1 bg-orange-500 rounded-full px-2 py-0.5 text-[10px] font-black text-black">{user.role === 'trainer' ? 'COACH' : 'GYM'}</div>
-        </div>
-        <h2 className="text-2xl font-black mt-4">{user.name}</h2>
-        <div className="flex items-center justify-center gap-3 mt-2 text-sm text-white/70">
-          <span className="flex items-center gap-1"><MapPin className="w-3.5 h-3.5" /> {user.city}</span>
-          <span className="flex items-center gap-1"><Star className="w-3.5 h-3.5 fill-orange-400 text-orange-400" /> {user.rating}</span>
-        </div>
-        <Badge className="mt-3 bg-orange-500/15 text-orange-400 border border-orange-500/30">
-          {user.sportEmoji} {user.sportName}
-        </Badge>
-      </div>
+const MyProfile = ({ user, onLogout, onUserUpdate }) => {
+  const [editing, setEditing] = useState(false)
+  const [photoSaving, setPhotoSaving] = useState(false)
+  const [savingSports, setSavingSports] = useState(false)
+  const fileRef = useRef(null)
+  const sports = user.sports?.length ? user.sports : (user.sportName ? [{ id: user.sport, name: user.sportName, emoji: user.sportEmoji }] : [])
+  const [selSports, setSelSports] = useState(sports.map(s => s.id))
+  const maxSports = user.role === 'trainer' ? 3 : 6
 
-      <div className="mt-8 space-y-3">
-        <div className="glass rounded-2xl p-4">
-          <div className="text-xs font-bold text-white/50 uppercase tracking-wider mb-1">Bio</div>
-          <p className="text-sm text-white/90">{user.bio}</p>
+  const updateUser = async (patch) => {
+    const res = await fetch('/api/profile/update', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ userId: user.id, ...patch }),
+    })
+    const data = await res.json()
+    if (data.user) {
+      localStorage.setItem('user', JSON.stringify(data.user))
+      onUserUpdate?.(data.user)
+    }
+    return data.user
+  }
+
+  const handlePhotoChange = async (e) => {
+    const file = e.target.files?.[0]
+    if (!file) return
+    if (file.size > 10 * 1024 * 1024) return toast.error('Foto massa gran')
+    setPhotoSaving(true)
+    try {
+      const dataUrl = await fileToDataUrl(file, 700, 0.85)
+      await updateUser({ photo: dataUrl })
+      toast.success('Foto actualitzada 🔥')
+    } catch (e) { toast.error('Error') }
+    setPhotoSaving(false)
+  }
+
+  const toggleSport = (id) => {
+    setSelSports(prev => {
+      if (prev.includes(id)) return prev.filter(x => x !== id)
+      if (prev.length >= maxSports) { toast.info(`Màxim ${maxSports}`); return prev }
+      return [...prev, id]
+    })
+  }
+
+  const saveSports = async () => {
+    if (selSports.length === 0) return toast.error('Tria almenys un esport')
+    setSavingSports(true)
+    await updateUser({ sports: selSports })
+    toast.success('Esports actualitzats')
+    setEditing(false)
+    setSavingSports(false)
+  }
+
+  return (
+    <div className="min-h-screen bg-black">
+      <TopBar title="El meu perfil" right={
+        <button onClick={() => setEditing(v => !v)} className="text-xs font-bold text-orange-400 flex items-center gap-1 px-3 py-1.5 rounded-full glass">
+          <Edit3 className="w-3 h-3" /> {editing ? 'Tancar' : 'Editar'}
+        </button>
+      } />
+      <div className="max-w-md mx-auto px-5 py-6">
+        <div className="text-center">
+          <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={handlePhotoChange} />
+          <button onClick={() => fileRef.current?.click()} className="relative inline-block group">
+            <Avatar className="w-32 h-32 ring-4 ring-orange-500/50">
+              <AvatarImage src={user.photo} />
+              <AvatarFallback className="text-3xl">{user.name?.[0]}</AvatarFallback>
+            </Avatar>
+            <div className={`absolute inset-0 rounded-full bg-black/60 flex items-center justify-center transition ${photoSaving ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`}>
+              {photoSaving ? <Loader2 className="w-6 h-6 animate-spin text-orange-500" /> : <Camera className="w-6 h-6 text-white" />}
+            </div>
+            <div className="absolute -bottom-1 -right-1 bg-orange-500 rounded-full px-2 py-0.5 text-[10px] font-black text-black">{user.role === 'trainer' ? 'COACH' : 'GYM'}</div>
+          </button>
+          <h2 className="text-2xl font-black mt-4">{user.name}</h2>
+          <div className="flex items-center justify-center gap-3 mt-2 text-sm text-white/70">
+            <span className="flex items-center gap-1"><MapPin className="w-3.5 h-3.5" /> {user.city}</span>
+            <span className="flex items-center gap-1"><Star className="w-3.5 h-3.5 fill-orange-400 text-orange-400" /> {user.rating}</span>
+          </div>
+          <div className="mt-3 flex flex-wrap justify-center gap-1.5">
+            {sports.map((s, i) => (
+              <Badge key={i} className="bg-orange-500/15 text-orange-400 border border-orange-500/30">{s.emoji} {s.name}</Badge>
+            ))}
+          </div>
         </div>
-        {user.role === 'trainer' && (
-          <>
-            {user.experience && (
-              <div className="glass rounded-2xl p-4 flex items-center justify-between">
-                <div className="flex items-center gap-3"><Award className="w-5 h-5 text-orange-400" /><span className="text-sm">Experiència</span></div>
-                <span className="font-bold">{user.experience} anys</span>
-              </div>
-            )}
-            {user.certifications && (
-              <div className="glass rounded-2xl p-4 flex items-center justify-between">
-                <div className="flex items-center gap-3"><Trophy className="w-5 h-5 text-orange-400" /><span className="text-sm">Certificacions</span></div>
-                <span className="font-bold text-xs">{user.certifications}</span>
-              </div>
-            )}
-          </>
-        )}
-        {user.role === 'gym' && user.equipment && (
-          <div className="glass rounded-2xl p-4 flex items-center justify-between">
-            <div className="flex items-center gap-3"><Dumbbell className="w-5 h-5 text-orange-400" /><span className="text-sm">Equipament</span></div>
-            <span className="font-bold text-xs">{user.equipment}</span>
+
+        {editing && (
+          <div className="mt-6 glass rounded-2xl p-4">
+            <div className="flex items-center justify-between mb-3">
+              <span className="text-xs font-bold uppercase tracking-wider text-orange-400">Edita els teus esports</span>
+              <span className="text-xs text-white/50">{selSports.length}/{maxSports}</span>
+            </div>
+            <div className="grid grid-cols-3 gap-2 max-h-[260px] overflow-y-auto pr-1 scrollbar-hide">
+              {SPORTS.map(s => {
+                const sel = selSports.includes(s.id)
+                return (
+                  <button key={s.id} onClick={() => toggleSport(s.id)} className={`relative p-2.5 rounded-xl text-left transition no-tap-highlight ${sel ? 'bg-orange-500/15 border border-orange-500 text-orange-400' : 'bg-white/[0.03] border border-transparent'}`}>
+                    {sel && <Check className="absolute top-1 right-1 w-3 h-3 text-orange-400" />}
+                    <div className="text-lg">{s.emoji}</div>
+                    <div className="text-[11px] font-semibold mt-0.5 leading-tight">{s.name}</div>
+                  </button>
+                )
+              })}
+            </div>
+            <Button onClick={saveSports} disabled={savingSports} className="w-full mt-3 h-11 bg-orange-500 hover:bg-orange-600 text-black font-bold rounded-xl">
+              {savingSports ? 'Guardant...' : 'Guardar esports'}
+            </Button>
           </div>
         )}
-      </div>
 
-      <div className="mt-8 glass-orange rounded-2xl p-4 flex items-center gap-3">
-        <FoxMascot size={50} animate={false} />
-        <div className="text-sm">
-          <div className="font-bold">100% gratuït · sense pagaments</div>
-          <div className="text-white/60 text-xs">entrenadorpersonal.cat és lliure i obert per a tota la comunitat catalana 🔥</div>
+        <div className="mt-6 space-y-3">
+          <div className="glass rounded-2xl p-4">
+            <div className="text-xs font-bold text-white/50 uppercase tracking-wider mb-1">Bio</div>
+            <p className="text-sm text-white/90">{user.bio}</p>
+          </div>
+          {user.role === 'trainer' && user.experience && (
+            <div className="glass rounded-2xl p-4 flex items-center justify-between">
+              <div className="flex items-center gap-3"><Award className="w-5 h-5 text-orange-400" /><span className="text-sm">Experiència</span></div>
+              <span className="font-bold">{user.experience} anys</span>
+            </div>
+          )}
+          {user.role === 'trainer' && user.certifications && (
+            <div className="glass rounded-2xl p-4 flex items-center justify-between">
+              <div className="flex items-center gap-3"><Trophy className="w-5 h-5 text-orange-400" /><span className="text-sm">Certificacions</span></div>
+              <span className="font-bold text-xs">{user.certifications}</span>
+            </div>
+          )}
+          {user.role === 'gym' && user.equipment && (
+            <div className="glass rounded-2xl p-4 flex items-center justify-between">
+              <div className="flex items-center gap-3"><Dumbbell className="w-5 h-5 text-orange-400" /><span className="text-sm">Equipament</span></div>
+              <span className="font-bold text-xs">{user.equipment}</span>
+            </div>
+          )}
+          {user.lat && user.lng && (
+            <div className="glass rounded-2xl p-4 flex items-center justify-between">
+              <div className="flex items-center gap-3"><MapPin className="w-5 h-5 text-orange-400" /><span className="text-sm">Coordenades</span></div>
+              <span className="font-mono text-xs text-white/60">{user.lat.toFixed(3)}, {user.lng.toFixed(3)}</span>
+            </div>
+          )}
         </div>
-      </div>
 
-      <Button onClick={onLogout} variant="outline" className="w-full mt-6 h-12 rounded-2xl border-white/15 hover:bg-red-500/10 hover:text-red-400 hover:border-red-500/30">
-        Tancar sessió
-      </Button>
+        <div className="mt-8 glass-orange rounded-2xl p-4 flex items-center gap-3">
+          <FoxMascot size={50} animate={false} />
+          <div className="text-sm">
+            <div className="font-bold">100% gratuït · sense pagaments</div>
+            <div className="text-white/60 text-xs">entrenadorpersonal.cat és lliure i obert per a tota la comunitat catalana 🔥</div>
+          </div>
+        </div>
+
+        <Button onClick={onLogout} variant="outline" className="w-full mt-6 h-12 rounded-2xl border-white/15 hover:bg-red-500/10 hover:text-red-400 hover:border-red-500/30">
+          Tancar sessió
+        </Button>
+      </div>
     </div>
-  </div>
-)
+  )
+}
 
 // ================== ROOT APP ==================
 const App = () => {
@@ -922,6 +1196,7 @@ const App = () => {
   const [pendingRole, setPendingRole] = useState(null)
   const [activeMatchId, setActiveMatchId] = useState(null)
   const [sportFilter, setSportFilter] = useState('all')
+  const [viewMode, setViewMode] = useState('cards') // 'cards' or 'map'
 
   useEffect(() => {
     const stored = localStorage.getItem('user')
@@ -943,12 +1218,12 @@ const App = () => {
   return (
     <div className="min-h-screen bg-black flex flex-col">
       <div className="flex-1">
-        {screen === 'home' && <HomeScreen user={user} onMatch={(mid) => { setActiveMatchId(mid); setScreen('chat') }} sportFilter={sportFilter} setSportFilter={setSportFilter} />}
+        {screen === 'home' && <HomeScreen user={user} onMatch={(mid) => { setActiveMatchId(mid); setScreen('chat') }} sportFilter={sportFilter} setSportFilter={setSportFilter} viewMode={viewMode} setViewMode={setViewMode} />}
         {screen === 'matches' && <MatchesScreen user={user} onOpen={(mid) => { setActiveMatchId(mid); setScreen('chat') }} />}
         {screen === 'chat' && activeMatchId && <MatchChat user={user} matchId={activeMatchId} onBack={() => setScreen('matches')} />}
         {screen === 'fox' && <FoxChat user={user} />}
         {screen === 'sports' && <SportsExplorer onPickSport={(s) => { setSportFilter(s); setScreen('home') }} />}
-        {screen === 'profile-me' && <MyProfile user={user} onLogout={logout} />}
+        {screen === 'profile-me' && <MyProfile user={user} onLogout={logout} onUserUpdate={setUser} />}
       </div>
       {showBottomNav && <BottomNav screen={screen} setScreen={setScreen} />}
     </div>
