@@ -61,9 +61,9 @@ const BottomNav = ({ screen, setScreen }) => {
   const items = [
     { id: 'home', icon: Home, label: 'Descobreix' },
     { id: 'sports', icon: Trophy, label: 'Esports' },
-    { id: 'fox', icon: Sparkles, label: 'Flam AI' },
+    { id: 'fox', icon: null, label: 'Flam', isFox: true },
     { id: 'matches', icon: MessageCircle, label: 'Matches' },
-    { id: 'premium', icon: Crown, label: 'Premium' },
+    { id: 'profile-me', icon: Users, label: 'Tu' },
   ]
   return (
     <div className="sticky bottom-0 z-30 glass border-t border-white/5 px-2 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
@@ -77,7 +77,11 @@ const BottomNav = ({ screen, setScreen }) => {
               onClick={() => setScreen(it.id)}
               className={`flex flex-col items-center gap-1 px-3 py-2 rounded-xl no-tap-highlight transition ${active ? 'text-orange-500' : 'text-white/60'}`}
             >
-              <Icon className={`w-5 h-5 ${active ? 'drop-shadow-[0_0_8px_rgba(255,122,0,0.8)]' : ''}`} />
+              {it.isFox ? (
+                <FoxNavIcon active={active} />
+              ) : (
+                <Icon className={`w-5 h-5 ${active ? 'drop-shadow-[0_0_8px_rgba(255,122,0,0.8)]' : ''}`} />
+              )}
               <span className="text-[10px] font-semibold">{it.label}</span>
             </button>
           )
@@ -676,48 +680,6 @@ const SportsExplorer = ({ onPickSport }) => (
   </div>
 )
 
-// ================== PREMIUM ==================
-const Premium = () => (
-  <div className="min-h-screen bg-black relative overflow-hidden">
-    <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[600px] h-[600px] bg-orange-500/20 blur-[120px] rounded-full pointer-events-none" />
-    <TopBar title="Premium" />
-    <div className="relative max-w-md mx-auto px-5 py-6">
-      <div className="text-center mb-6">
-        <Crown className="w-14 h-14 text-orange-400 mx-auto" />
-        <h2 className="text-3xl font-black mt-3">Desbloca el potencial</h2>
-        <p className="text-white/60 mt-2 text-sm">Per a entrenadors i gimnasos que volen anar més enllà.</p>
-      </div>
-
-      {[
-        { name: 'Free', price: '0€', features: ['10 swipes/dia', 'Chat amb matches', 'Flam AI bàsic'], cta: 'Pla actual', active: true },
-        { name: 'Pro', price: '9,99€', sub: '/ mes', features: ['Swipes il·limitats', 'Mostrat primer en cerques', 'Flam AI avançat (GPT-5)', 'Veure qui t\'ha donat like', 'Filtres avançats per certificació'], cta: 'Activar Pro', highlight: true },
-        { name: 'Elit', price: '24,99€', sub: '/ mes', features: ['Tot del Pro', 'Verificació oficial', 'Vídeo presentació destacat', 'Suport prioritari', 'Analítica del perfil'], cta: 'Activar Elit' },
-      ].map((p, i) => (
-        <div key={i} className={`rounded-3xl p-5 mb-3 ${p.highlight ? 'glass-orange glow-orange' : 'glass'}`}>
-          <div className="flex items-center justify-between">
-            <h3 className="font-black text-xl">{p.name}</h3>
-            {p.highlight && <Badge className="bg-orange-500 text-black hover:bg-orange-500">MÉS POPULAR</Badge>}
-          </div>
-          <div className="mt-2 flex items-baseline gap-1">
-            <span className="text-4xl font-black text-gradient">{p.price}</span>
-            {p.sub && <span className="text-white/50 text-sm">{p.sub}</span>}
-          </div>
-          <ul className="mt-4 space-y-2">
-            {p.features.map((f, j) => (
-              <li key={j} className="flex items-start gap-2 text-sm text-white/80">
-                <Check className="w-4 h-4 text-orange-400 shrink-0 mt-0.5" /> {f}
-              </li>
-            ))}
-          </ul>
-          <Button disabled={p.active} onClick={() => toast.info('Aviat disponible')} className={`w-full mt-5 h-12 rounded-2xl font-bold ${p.highlight ? 'bg-orange-500 hover:bg-orange-600 text-black' : 'bg-white/5 hover:bg-white/10'}`}>
-            {p.cta}
-          </Button>
-        </div>
-      ))}
-    </div>
-  </div>
-)
-
 // ================== ROOT APP ==================
 const App = () => {
   const [user, setUser] = useState(null)
@@ -741,7 +703,7 @@ const App = () => {
     if (screen === 'onboard') return <Onboard role={pendingRole} onComplete={(u) => { setUser(u); setScreen('home') }} onBack={() => setScreen('choose')} />
   }
 
-  const showBottomNav = ['home', 'matches', 'fox', 'sports', 'premium'].includes(screen)
+  const showBottomNav = ['home', 'matches', 'fox', 'sports', 'profile-me'].includes(screen)
 
   return (
     <div className="min-h-screen bg-black flex flex-col">
@@ -751,13 +713,9 @@ const App = () => {
         {screen === 'chat' && activeMatchId && <MatchChat user={user} matchId={activeMatchId} onBack={() => setScreen('matches')} />}
         {screen === 'fox' && <FoxChat user={user} />}
         {screen === 'sports' && <SportsExplorer onPickSport={(s) => { setSportFilter(s); setScreen('home') }} />}
-        {screen === 'premium' && <Premium />}
+        {screen === 'profile-me' && <MyProfile user={user} onLogout={logout} />}
       </div>
       {showBottomNav && <BottomNav screen={screen} setScreen={setScreen} />}
-      {/* hidden logout for testing */}
-      {showBottomNav && (
-        <button onClick={logout} className="fixed top-3 right-3 z-40 text-[10px] text-white/30 hover:text-white/70 px-2 py-1 rounded">⏻</button>
-      )}
     </div>
   )
 }
