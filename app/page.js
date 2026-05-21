@@ -58,6 +58,11 @@ const TopBar = ({ title, onBack, right }) => (
 )
 
 const BottomNav = ({ screen, setScreen }) => {
+  const FoxNavIcon = ({ active }) => (
+    <div className={`relative w-7 h-7 rounded-full flex items-center justify-center transition ${active ? 'bg-orange-500 glow-orange' : 'bg-white/5'}`}>
+      <img src={FOX} alt="" className="w-6 h-6 object-contain" />
+    </div>
+  )
   const items = [
     { id: 'home', icon: Home, label: 'Descobreix' },
     { id: 'sports', icon: Trophy, label: 'Esports' },
